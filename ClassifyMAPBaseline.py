@@ -18,9 +18,10 @@ import sklearn.metrics
 from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from sklearn.metrics import roc_auc_score, roc_curve
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import classification_report, confusion_matrix
+from sklearn.metrics import classification_report, confusion_matrix, log_loss
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import average_precision_score
 
 # Plotting libraries
 import matplotlib.pyplot as plt
@@ -50,10 +51,10 @@ pipeline = sklearn.pipeline.Pipeline(
 
 param_grid = [
     {
-        "logreg__C": [0.001, 0.01, 0.1, 1, 10, 100],
+        # "logreg__C": [0.001, 0.01, 0.1, 1, 10, 100, 1000, 10000],
+        "logreg__C": [100],
         "logreg__solver": ["lbfgs"],
-        "logreg__class_weight": [None, 'balanced', {0: 1, 1: 3},
-                                                   {0: 1, 1: 5}]
+        "logreg__class_weight": [None]
     }
 ]
 
@@ -100,12 +101,31 @@ weighted avg       0.83      0.86      0.83     50736
 
 # 2. Predict on test data
 y_pred = grid.best_estimator_.predict(X_test)
+y_const_pred = np.zeros(len(y_test), dtype=int)
 
-cm = confusion_matrix(y_test, y_pred)
-print(cm)
+our_cm = confusion_matrix(y_test, y_pred)
+print(our_cm)
+print(classification_report(y_test, y_pred, zero_division=0))
 
-print(classification_report(y_test, y_pred))
+print("CONSTANT")
+constant_cm = confusion_matrix(y_test, y_const_pred)
+print(constant_cm)
+print(classification_report(y_test, y_const_pred, zero_division=0))
 
+train_mean = y_train.mean()
+p_const = np.full(len(y_test), train_mean)
+p_half = np.full(len(y_test), 0.5)
+p_model = grid.best_estimator_.predict_proba(X_test)[:, 1]
+
+print(f"Always Predicting 0.5:       logloss={log_loss(y_test, p_half):.4f}")
+print(f"Always Predicting Mean Prob:  logloss={log_loss(y_test, p_const):.4f}")
+print(f"Our Best Log Reg Model        logloss={log_loss(y_test, p_model):.4f}")
+
+auprc = average_precision_score(y_test, y_pred)
+print(f"AUPRC (Average Precision): {auprc:.4f}")
+
+
+## SEARCHING WITH 
 """
 Best params: {'logreg__C': 1, 'logreg__class_weight': 'balanced', 'logreg__solver': 'lbfgs'}
 Best CV score: 0.76588780628726
