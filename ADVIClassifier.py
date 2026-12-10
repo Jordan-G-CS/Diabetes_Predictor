@@ -37,15 +37,31 @@ class ADVIClassifier():
             
         self.mu = nn.Parameter(torch.rand(D))    
 
-    # math for find this cholesky factor
-    # this function returns the cholesky factor
+
     def get_cholesky(self) -> torch.Tensor:
+        """
+        This function calculates the cholesky factor of the raw_tril matrix
+        math is done such the the cholesky factor returned will be
+        PD (positive definite)
+        in the gradient descent, raw_tril is technically being learned,
+        But cholesky factor is built ontop of it, so it works
+        Note, cholesky factor holds the standard deviations.
+
+        Output: Cholesky factor
+        """
+
         matrx = torch.tril(self.raw_tril, diagonal=-1)
         diag = F.softplus(torch.diagonal(self.raw_tril)) + self.eps
         return matrx + torch.diag_embed(diag)
 
 
     def calc_entropy(self):
+        """
+        This functions calculates the entropy of the approxiamate posterior
+        It uses the cholesky factor
+
+        Output: entropy of approxiamte posterior
+        """
         log_2pi_term = (1 + np.log(2 * np.pi))
         # half_covariance_term = 0.5 * torch.log(self.variances.detach().numpy())
         # note: we may not want a detach here as it also requires .clone, and we are also trying
@@ -60,23 +76,30 @@ class ADVIClassifier():
         return (self.num_features / 2) * log_2pi_term + half_covariance_term
 
     def draw_sample_from_q(self):
+        """
+        This function draws a singular sample weight vector from the approxiamate
+        posterior using the reparameterization trick.
+
+        Output: a sample weight vector w from the approxiamte posterior
+        """
         
         with torch.no_grad():
             # Perform the reparameterization trick, placing all stochasticity
             # in epsilon.
             # note: check if we need torch.no_grad() here
             
-            epsilon = 0
+            epsilon = torch.randn(self.num_features)
             if self.diagonal: 
-                epsilon = torch.randn(self.num_features)
                 sigma = torch.exp(self.log_q_sigma)
                 return self.mu + sigma * epsilon
             else: 
-                epsilon = torch.randn(self.num_features)
                 sigma = self.chol_factor
                 return self.mu + sigma @ epsilon.T
 
     def calc_nELBO(self, x_ND, y_N, M=1000):
+        """
+        This function calculates the ELBO
+        """
         w_from_q = self.draw_sample_from_q()
         log_prior_densities = Normal(0,1).log_prob(w_from_q) # already logs the densities, don't need to log again
         
@@ -97,9 +120,11 @@ class ADVIClassifier():
 
     # For the actual code loop:
         # draw sample w from approx_post
-        # calculate fit over M samples
+        # calculate fit 
         # calculate entropy
         # add
         # calc_nELBO does the first four steps
+        # find ELBO for like M=1000 samples
+        # avg ELBO
         # gradient step
         # repeat
