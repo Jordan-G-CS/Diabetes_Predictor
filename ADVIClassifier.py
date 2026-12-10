@@ -24,24 +24,46 @@ class ADVIClassifier():
        
         if self.diagonal: 
             self.log_q_sigma = nn.Parameter(torch.full(D, torch.log(float(sigma))))
-            self.cov_matrix = None
         else:
-            self.cov_matrix = torch.normal(0, 1, size=(D, D), requires_grad=True)
-            self.L = torch.linalg.cholesky(self.cov_matrix)
+            # note: just realized, for full diag matrix, only worry abt L, so don't even need cov?
+            # wait i don't think that's true, actually yh, don't need to worry about reconstructing cov matrix
+
+            # raw_tril is like a scract pad that cholesky factor will build off of
+            # Keep in mind though, that this is technically what is being learned
+            # but there is math for cholesky factor to ensure it is PD
+            self.raw_tril = nn.Parameter(torch.eye(D) * 0.5413)
+            self.chol_factor = self.get_cholesky
             self.log_q_sigma = None
             
         self.mu = nn.Parameter(torch.rand(D))    
 
+    # math for find this cholesky factor
+    # this function returns the cholesky factor
+    def get_cholesky(self) -> torch.Tensor:
+        matrx = torch.tril(self.raw_tril, diagonal=-1)
+        diag = F.softplus(torch.diagonal(self.raw_tril)) + self.eps
+        return matrx + torch.diag_embed(diag)
+
+
     def calc_entropy(self):
         log_2pi_term = (1 + np.log(2 * np.pi))
-        half_covariance_term = 0.5 * torch.log(self.variances.detach().numpy())
-        return (self.dim / 2) * log_2pi_term + half_covariance_term
+        # half_covariance_term = 0.5 * torch.log(self.variances.detach().numpy())
+        # note: we may not want a detach here as it also requires .clone, and we are also trying
+        # to learn thoe cov matrix, so we don't want to detach it, there is no variable named variances
+        # TODO: fix here, variances isn't a variable
+
+        L = self.chol_factor
+        cov_matrx = L @ L.T
+        half_covariance_term = 0.5 * torch.log(torch.linalg.det(cov_matrx))
+
+        return (self.num_features / 2) * log_2pi_term + half_covariance_term
 
     def draw_sample_from_q(self):
         
         with torch.no_grad():
             # Perform the reparameterization trick, placing all stochasticity
             # in epsilon.
+            # note: check if we need torch.no_grad() here
             
             epsilon = torch.randn()
             if self.diagonal: 
@@ -64,5 +86,15 @@ class ADVIClassifier():
         return (-1 * average_left_term) + (-1 * self.calc_entropy())
     
     def fit(self, x_ND, y_N, optimizer, lr):
+        # this should just be the code loop that calls calc_nELBO I'm guessing
         entropy = self.calc_entropy()
         print(entropy)
+
+    # For the actual code loop:
+        # draw sample w from approx_post
+        # calculate fit over M samples
+        # calculate entropy
+        # add
+        # calc_nELBO does the first four steps
+        # gradient step
+        # repeat
