@@ -32,7 +32,8 @@ class ADVIClassifier(nn.Module):
        
         if self.diagonal: 
             # self.log_q_sigma = nn.Parameter(torch.full((D,), torch.log(float(sigma))))
-            self.log_q_sigma = nn.Parameter(torch.log(torch.rand(D)))
+            # self.log_q_sigma = nn.Parameter(torch.log(torch.rand(D)))
+            self.log_q_sigma = nn.Parameter(torch.full((D,), math.log(0.5)))
         else:
             # note: just realized, for full diag matrix, only worry abt L, so don't even need cov?
             # wait i don't think that's true, actually yh, don't need to worry about reconstructing cov matrix
@@ -44,7 +45,7 @@ class ADVIClassifier(nn.Module):
             self.chol_factor = self.get_cholesky()
             self.log_q_sigma = None
             
-        self.mu = nn.Parameter(torch.rand(D))    
+        self.mu = nn.Parameter(torch.zeros(D))    
 
 
     def get_cholesky(self) -> torch.Tensor:
@@ -114,7 +115,7 @@ class ADVIClassifier(nn.Module):
             return self.mu + sigma * epsilon
         else: 
             sigma = self.get_cholesky()
-            return self.mu + sigma @ epsilon.T
+            return self.mu + sigma @ epsilon
 
     def calc_nELBO(self, x_ND, y_N):
         """
@@ -150,19 +151,14 @@ class ADVIClassifier(nn.Module):
             optimizer.step()
 
             history.append(nelbo.item())
-            print(f"step {epoch:4d}  nELBO {nelbo.item():.3f}")
-            print()
+            # print(f"step {epoch:4d}  nELBO {nelbo.item():.3f}")
+            # print()
 
         if not self.diagonal: 
             with torch.no_grad():
                 self.cov_matrix = self.chol_factor @ self.chol_factor.T
         
         return history
-
-    def get_learned_params(self):
-        if self.diagonal: 
-            return self.mu, math.exp(self.log_q_sigma)
-        return self.mu, self.cov_matrix
 
     def predict_proba(self, x_ND, num_samples=200):
         X = torch.as_tensor(x_ND, dtype=torch.float32)
