@@ -41,7 +41,7 @@ class ADVIClassifier(nn.Module):
             # raw_tril is like a scract pad that cholesky factor will build off of
             # Keep in mind though, that this is technically what is being learned
             # but there is math for cholesky factor to ensure it is PD
-            self.raw_tril = nn.Parameter(torch.eye(D) * -0.4328)
+            self.raw_tril = nn.Parameter(torch.eye(D) * self.sigma)
             self.chol_factor = self.get_cholesky()
             self.log_q_sigma = None
             
