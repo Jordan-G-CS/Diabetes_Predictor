@@ -12,6 +12,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
 from torch.distributions import Normal
+from torch.utils.data import TensorDataset, DataLoader
 
 class ADVIClassifier(nn.Module):
     def __init__(self, num_features, mu, sigma, alpha, diagonal=True):
@@ -23,6 +24,7 @@ class ADVIClassifier(nn.Module):
         self.alpha = alpha
         self.sigma = sigma
         self.eps = 1e-6
+        self.num_epochs = 20
 
         D = self.num_features
        
@@ -115,10 +117,29 @@ class ADVIClassifier(nn.Module):
 
         return neglog_likely.sum() - log_prior_densities - self.calc_entropy()
     
-    def fit(self, x_ND, y_N, optimizer, lr):
-        # this should just be the code loop that calls calc_nELBO I'm guessing
-        entropy = self.calc_entropy()
-        print(entropy)
+    def fit(self, x_ND, y_N, lr):
+        self.to(device)
+        loss = self.calc_nELBO
+        optimizer = torch.optim.Adam(self.parameters())
+        criterion = self.calc_nELBO
+        self.train()
+
+        dataset = TensorDataset(x_ND, y_N)
+        loader = DataLoader(dataset, batch_size=5000, shuffle=True)
+        epoch_loss = 0.0
+
+        for epoch in range(self.num_epochs):
+            for batch_X, batch_y in loader: 
+                batch_X, batch_y = batch_X.to(device), batch_y.to(device) 
+                optimizer.zero_grad()
+                predictions = self(batch_X) 
+                loss = criterion(predictions, batch_y) 
+                loss.backward() 
+                optimizer.step() 
+                epoch_loss += loss.item() * batch_X.size(0) 
+                if (epoch + 1) % 10 == 0 or epoch == 0: 
+                    print( f"Epoch {epoch+1}/{self.num_epochs} | Loss: {epoch_loss / len(dataset):.4f}" )
+                
 
     # For the actual code loop:
         # draw sample w from approx_post
