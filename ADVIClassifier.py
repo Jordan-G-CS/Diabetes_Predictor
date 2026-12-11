@@ -42,7 +42,6 @@ class ADVIClassifier(nn.Module):
             # Keep in mind though, that this is technically what is being learned
             # but there is math for cholesky factor to ensure it is PD
             self.raw_tril = nn.Parameter(torch.eye(D) * self.sigma)
-            self.chol_factor = self.get_cholesky()
             self.log_q_sigma = None
             
         self.mu = nn.Parameter(torch.zeros(D))    
@@ -92,8 +91,8 @@ class ADVIClassifier(nn.Module):
         if self.diagonal:
             sum_log_scales = torch.sum(self.log_q_sigma)
         else:
-            self.chol_factor = self.get_cholesky()
-            sum_log_scales = torch.sum(torch.log(torch.diagonal(self.chol_factor)))
+            L = self.get_cholesky()
+            sum_log_scales = torch.sum(torch.log(torch.diagonal(L)))
 
         return 0.5 * D * (1 + math.log(2 * math.pi)) + sum_log_scales
 
@@ -156,7 +155,8 @@ class ADVIClassifier(nn.Module):
 
         if not self.diagonal: 
             with torch.no_grad():
-                self.cov_matrix = self.chol_factor @ self.chol_factor.T
+                L = self.get_cholesky()
+                self.cov_matrix = L @ L.T
         
         return history
 
