@@ -52,19 +52,31 @@ X_train, X_val, y_train, y_val = train_test_split(
     random_state=42
 )
 
-scaler = StandardScaler()
-X_train = scaler.fit_transform(X_train)
-X_val = scaler.transform(X_val)
-X_test = scaler.transform(X_test)
+# scaler = StandardScaler()
+# X_train = scaler.fit_transform(X_train)
+# X_val = scaler.transform(X_val)
+# X_test = scaler.transform(X_test)
+
+# 3. Fit the scaler on training rows only, then transform every split
+scaler = StandardScaler().fit(X_train)
+add_bias = lambda X: np.hstack([X, np.ones((X.shape[0], 1))])
+
+def prep(X):
+    return add_bias(scaler.transform(X))   # bias column last
+
+X_train_p = prep(X_train)
+X_val_p = prep(X_val)
+X_test_p = prep(X_test)
 
 
 param_grid = {
     # could add 0.05 back in
-    "alpha": [0.5, 1.0, 5.0, 10.0],
-    "sigma": [0.5413, -0.4328, -2.2522], # via math of the cholesky factor, initializes diagonal to [1.0, 0.5, 0.1]
+    "alpha": [0.5],
+    # "sigma": [0.5413, -0.4328, -2.2522], # via math of the cholesky factor, initializes diagonal to [1.0, 0.5, 0.1]
+    "sigma": [0.1,0.5,1], # via math of the cholesky factor, initializes diagonal to [1.0, 0.5, 0.1]
     "lr": [1e-2],
-    "M": [1, 10, 100], 
-    "Epochs": [100, 500, 1000, 2000, 3000, 4000]
+    "M": [10], 
+    "Epochs": [1000]
 }
 
 best_score = float("inf")
@@ -75,11 +87,14 @@ best_auprc = 0
 for alpha, sigma, lr, M, E in itertools.product(
     param_grid["alpha"], param_grid["sigma"], param_grid["lr"], param_grid["M"], param_grid["Epochs"]
 ):
-    model = ADVIClassifier(X_train, alpha=alpha, sigma=sigma,
+    model = ADVIClassifier(X_train_p, alpha=alpha, sigma=sigma,
                            diagonal=False, num_epochs=E)
-    model.fit(X_train, y_train, lr=lr, M=M)
+    model.fit(X_train_p, y_train, lr=lr, M=M)
 
-    p_val = model.predict_proba(X_val, num_samples=100).numpy()
+    # p_val = model.predict_proba(X_val_p, num_samples=100).numpy()
+    p_val = model.predict_proba(
+    X_val_p, num_samples=500
+)["mean"].numpy()
     score = log_loss(y_val, p_val)  # lower is better
     auprc = average_precision_score(y_val, p_val)
 
@@ -108,24 +123,24 @@ print("best:", best_params, f"val logloss={best_score:.4f}, val auprc={best_aupr
 code for testing
 """
 
-# model = ADVIClassifier(X_train, alpha=0.005, sigma=0.5, diagonal=True, num_epochs=100)
-# model.fit(X_train, y_train, lr=0.001, M=1000)
-# y_const_pred = np.zeros(len(y_test), dtype=int)
+model = ADVIClassifier(X_train_p, alpha=0.5, sigma=1, diagonal=False, num_epochs=1000)
+model.fit(X_train_p, y_train, lr=0.01, M=10)
+y_const_pred = np.zeros(len(y_test), dtype=int)
 
-# y_pred = model.predict_proba(X_test, num_samples=100)
+y_pred = model.predict_proba(X_test_p, num_samples=100)["mean"].numpy()
 
 
 
-# train_mean = y_train.mean()
-# p_const = np.full(len(y_test), train_mean)
-# p_half = np.full(len(y_test), 0.5)
+train_mean = y_train.mean()
+p_const = np.full(len(y_test), train_mean)
+p_half = np.full(len(y_test), 0.5)
 
-# print(f"Always Predicting 0.5:       logloss={log_loss(y_test, p_half):.4f}")
-# print(f"Always Predicting Mean Prob:  logloss={log_loss(y_test, p_const):.4f}")
-# print(f"Our Best Log Reg Model        logloss={log_loss(y_test, y_pred):.4f}")
+print(f"Always Predicting 0.5:       logloss={log_loss(y_test, p_half):.4f}")
+print(f"Always Predicting Mean Prob:  logloss={log_loss(y_test, p_const):.4f}")
+print(f"Our Best Log Reg Model        logloss={log_loss(y_test, y_pred):.4f}")
 
-# auprc = average_precision_score(y_test, y_pred)
-# print(f"AUPRC (Average Precision): {auprc:.4f}")
+auprc = average_precision_score(y_test, y_pred)
+print(f"AUPRC (Average Precision): {auprc:.4f}")
 
 
 """
@@ -134,12 +149,22 @@ Always Predicting Mean Prob:  logloss=0.4037
 Our Best Log Reg Model        logloss=0.3886
 AUPRC (Average Precision): 0.2064
 M=1, epochs=1000
+
+best test:
+Always Predicting 0.5:       logloss=0.6931
+Always Predicting Mean Prob:  logloss=0.4037
+Our Best Log Reg Model        logloss=0.3222
+AUPRC (Average Precision): 0.3945
 """
 
 
 
 """
 best ones so far:
+with things scaled
+best: {'alpha': 0.5, 'sigma': 1, 'lr': 0.01, 'M': 10, 'Epochs': 1000} val logloss=0.3204, val auprc=0.4026149225871652
+
+
 best: {'alpha': 0.5, 'sigma': -2.2522, 'lr': 0.01, 'M': 10, 'Epochs': 500} val logloss=0.3428, val auprc=0.3433814126424596
 best: {'alpha': 10.0, 'sigma': -0.4328, 'lr': 0.01, 'M': 1, 'Epochs': 2000} val logloss=0.3386, val auprc=0.34613172313710394
 
