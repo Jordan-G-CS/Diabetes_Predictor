@@ -175,10 +175,11 @@ class ADVIClassifier(nn.Module):
                 torch.sigmoid(X @ self.draw_sample_from_q())
                 for _ in range(num_samples)
             ])
-        return {
-            "mean": probs.mean(dim=0),
-            "std": probs.std(dim=0),
-            "lower": torch.quantile(probs, 0.025, dim=0),
-            "upper": torch.quantile(probs, 0.975, dim=0)
-        }
+        return probs.mean(dim=0)
+        # return {
+        #     "mean": probs.mean(dim=0),
+        #     "std": probs.std(dim=0),
+        #     "lower": torch.quantile(probs, 0.025, dim=0),
+        #     "upper": torch.quantile(probs, 0.975, dim=0)
+        # }
     
