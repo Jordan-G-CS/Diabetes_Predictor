@@ -52,14 +52,19 @@ X_train, X_val, y_train, y_val = train_test_split(
     random_state=42
 )
 
+scaler = StandardScaler()
+X_train = scaler.fit_transform(X_train)
+X_val = scaler.transform(X_val)
+X_test = scaler.transform(X_test)
+
 
 param_grid = {
-    # "alpha": [0.005, 0.05, 0.5],
-    "alpha": [0.05, 0.5, 1.0, 5.0, 10.0],
+    # could add 0.05 back in
+    "alpha": [0.5, 1.0, 5.0, 10.0],
     "sigma": [0.5413, -0.4328, -2.2522], # via math of the cholesky factor, initializes diagonal to [1.0, 0.5, 0.1]
     "lr": [1e-2],
     "M": [1, 10, 100], 
-    "Epochs": [100, 500]
+    "Epochs": [100, 500, 1000, 2000, 3000, 4000]
 }
 
 best_score = float("inf")
@@ -92,7 +97,7 @@ for alpha, sigma, lr, M, E in itertools.product(
         # print only for better scores
         print(
             f"alpha: {alpha:>8} sigma: {sigma:>8} lr: {lr:>8} "
-            f"M: {M} Epochs: {E} Score: {score:>12.4f}"
+            f"M: {M} Epochs: {E} Score: {score:>12.4f} AUPRC: {auprc:>8.4f}"
             )
 
 print("best:", best_params, f"val logloss={best_score:.4f}, val auprc={best_auprc}")
@@ -134,8 +139,16 @@ M=1, epochs=1000
 
 
 """
-best so far:
-alpha:    0.005 sigma:  -2.2522 lr:     0.01 M: 1 Epochs: 100 Score:       0.3728
+best ones so far:
+best: {'alpha': 0.5, 'sigma': -2.2522, 'lr': 0.01, 'M': 10, 'Epochs': 500} val logloss=0.3428, val auprc=0.3433814126424596
+best: {'alpha': 10.0, 'sigma': -0.4328, 'lr': 0.01, 'M': 1, 'Epochs': 2000} val logloss=0.3386, val auprc=0.34613172313710394
+
+
+alpha:     0.05 sigma:  -2.2522 lr:     0.01 M: 1 Epochs: 2000 Score:       0.3398 AUPRC:   0.3391 iffy cause M=1
+alpha:      0.5 sigma:  -2.2522 lr:     0.01 M: 10 Epochs: 2000 Score:       0.3424 AUPRC:   0.3518
+alpha:      1.0 sigma:  -0.4328 lr:     0.01 M: 10 Epochs: 2000 Score:       0.3410 AUPRC:   0.3485
+alpha:      5.0 sigma:  -2.2522 lr:     0.01 M: 10 Epochs: 1000 Score:       0.3403 AUPRC:   0.3528
+alpha:     10.0 sigma:  -0.4328 lr:     0.01 M: 1 Epochs: 2000 Score:       0.3386 AUPRC:   0.3461 iffy cause M=1
 """
 
 """
