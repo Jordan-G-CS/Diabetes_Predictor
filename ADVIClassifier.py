@@ -27,13 +27,15 @@ class ADVIClassifier(nn.Module):
         self.eps = 1e-6
         self.num_epochs = num_epochs
         self.cov_matrix = None
+        self.bias_mean = np.log(0.12 / (1 - 0.12))
+        self.bias_std = 0.1
 
         D = self.num_features
        
         if self.diagonal: 
             # self.log_q_sigma = nn.Parameter(torch.full((D,), torch.log(float(sigma))))
             # self.log_q_sigma = nn.Parameter(torch.log(torch.rand(D)))
-            self.log_q_sigma = nn.Parameter(torch.full((D,), math.log(0.5)))
+            self.log_q_sigma = nn.Parameter(torch.full((D,), math.log(sigma)))
         else:
             # note: just realized, for full diag matrix, only worry abt L, so don't even need cov?
             # wait i don't think that's true, actually yh, don't need to worry about reconstructing cov matrix
@@ -121,8 +123,13 @@ class ADVIClassifier(nn.Module):
         This function calculates the ELBO
         """
         w_from_q = self.draw_sample_from_q()
-        log_prior_densities = Normal(0, self.alpha).log_prob(w_from_q).sum() # already logs the densities, don't need to log again
-        
+        w_feat = w_from_q[:-1]   # feature weights
+        w_bias = w_from_q[-1]    # bias (last column)
+        # log_prior_densities = Normal(0, self.alpha).log_prob(w_from_q).sum() # already logs the densities, don't need to log again
+        log_prior_densities = (
+            Normal(0.0, math.sqrt(self.alpha)).log_prob(w_feat).sum()
+            + Normal(self.bias_mean, self.bias_std).log_prob(w_bias)
+        )
 
         recon_logits_ND = x_ND @ w_from_q
         pos_exp_term = torch.nn.functional.softplus(recon_logits_ND)
@@ -157,7 +164,8 @@ class ADVIClassifier(nn.Module):
             with torch.no_grad():
                 L = self.get_cholesky()
                 self.cov_matrix = L @ L.T
-        
+
+        print("bias mu:", 1 / (1 + math.exp(-1 * self.bias_mean)), "target:", 0.12)
         return history
 
     def predict_proba(self, x_ND, num_samples=200):
@@ -167,17 +175,10 @@ class ADVIClassifier(nn.Module):
                 torch.sigmoid(X @ self.draw_sample_from_q())
                 for _ in range(num_samples)
             ])
-        return probs.mean(dim=0)
-                
-
-    # For the actual code loop:
-        # draw sample w from approx_post
-        # calculate fit 
-        # calculate entropy
-        # add
-        # calc_nELBO does the first four steps
-        # find ELBO for like M=1000 samples
-        # avg ELBO
-        # gradient step
-        # repeat
+        return {
+            "mean": probs.mean(dim=0),
+            "std": probs.std(dim=0),
+            "lower": torch.quantile(probs, 0.025, dim=0),
+            "upper": torch.quantile(probs, 0.975, dim=0)
+        }
     

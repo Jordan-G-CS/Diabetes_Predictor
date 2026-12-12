@@ -22,6 +22,8 @@ from sklearn.metrics import classification_report, confusion_matrix, log_loss
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import average_precision_score
+import matplotlib.pyplot as plt
+from sklearn.calibration import calibration_curve
 
 # Plotting libraries
 import matplotlib.pyplot as plt
@@ -42,6 +44,9 @@ X_train, X_test, y_train, y_test = train_test_split(
     test_size=0.2,    # 80% train, 20% test
     random_state=42   # Ensures reproducible results
 )
+
+scaler = StandardScaler().fit(X_train)
+X_train_s, X_test_s = scaler.transform(X_train), scaler.transform(X_test)
 
 
 pipeline = sklearn.pipeline.Pipeline(
@@ -69,7 +74,7 @@ grid = GridSearchCV(
     scoring="neg_log_loss",
     n_jobs=-1,
 )
-grid.fit(X_train, y_train)
+grid.fit(X_train_s, y_train)
 
 print("Best params:", grid.best_params_)
 print("Best CV score:", grid.best_score_)
@@ -100,29 +105,33 @@ weighted avg       0.83      0.86      0.83     50736
 """
 
 # 2. Predict on test data
-y_pred = grid.best_estimator_.predict(X_test)
+y_pred = grid.best_estimator_.predict(X_test_s)
 y_const_pred = np.zeros(len(y_test), dtype=int)
 
-our_cm = confusion_matrix(y_test, y_pred)
-print(our_cm)
-print(classification_report(y_test, y_pred, zero_division=0))
+# our_cm = confusion_matrix(y_test, y_pred)
+# print(our_cm)
+# print(classification_report(y_test, y_pred, zero_division=0))
 
-print("CONSTANT")
-constant_cm = confusion_matrix(y_test, y_const_pred)
-print(constant_cm)
-print(classification_report(y_test, y_const_pred, zero_division=0))
+# # print("CONSTANT")
+# constant_cm = confusion_matrix(y_test, y_const_pred)
+# print(constant_cm)
+# print(classification_report(y_test, y_const_pred, zero_division=0))
 
 train_mean = y_train.mean()
 p_const = np.full(len(y_test), train_mean)
 p_half = np.full(len(y_test), 0.5)
-p_model = grid.best_estimator_.predict_proba(X_test)[:, 1]
+p_model = grid.best_estimator_.predict_proba(X_test_s)[:, 1]
 
-print(f"Always Predicting 0.5:       logloss={log_loss(y_test, p_half):.4f}")
-print(f"Always Predicting Mean Prob:  logloss={log_loss(y_test, p_const):.4f}")
-print(f"Our Best Log Reg Model        logloss={log_loss(y_test, p_model):.4f}")
+print(f"Always Predicting 0.5:           logloss={log_loss(y_test, p_half):.4f}")
+print(f"Always Predicting Mean Prob:     logloss={log_loss(y_test, p_const):.4f}")
+print(f"Our Baseline Log Reg Model       logloss={log_loss(y_test, p_model):.4f}")
 
-auprc = average_precision_score(y_test, y_pred)
+auprc = average_precision_score(y_test, p_model)
 print(f"AUPRC (Average Precision): {auprc:.4f}")
+
+baseline_true, baseline_pred = calibration_curve(
+    y_test, p_model, n_bins=10, strategy="quantile"
+)
 
 
 ## SEARCHING WITH 
