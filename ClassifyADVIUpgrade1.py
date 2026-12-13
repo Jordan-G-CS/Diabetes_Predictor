@@ -66,7 +66,7 @@ X_test_p = prep(X_test)
 # X_test = X_test.to_numpy()
 
 param_grid = {
-    "alpha": [0.1, 0.5, 1.0],
+    "alpha": [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1, 10],
     "sigma": [0.5],
     "lr": [1e-2],
     "M": [50], 
@@ -85,7 +85,7 @@ for alpha, sigma, lr, M, E in itertools.product(
                            diagonal=True, num_epochs=E)
     model.fit(X_train_p, y_train, lr=lr, M=M)
 
-    p_val = model.predict_proba(X_val_p, num_samples=1000).numpy()
+    p_val = model.predict_proba(X_val_p, num_samples=1000)["mean"].numpy()
     score = log_loss(y_val, p_val)  # lower is better
     auprc = average_precision_score(y_val, p_val)
     results.append({"alpha": alpha, "sigma": sigma, "lr": lr, "val_logloss": score, "val_auprc": auprc})
@@ -101,23 +101,21 @@ for alpha, sigma, lr, M, E in itertools.product(
 
 print("best:", best_params, f"val logloss={best_score:.4f}, val auprc={best_auprc}")
 
+res_df = pd.DataFrame(results)
+res_df["val_baseline_logloss"] = log_loss(y_val, np.full(len(y_val), y_train.mean()))
+res_df.to_csv("results/advi_diag_grid.csv", index=False)
+print("Saved results/advi_diag_grid.csv")
 
 
-# model = ADVIClassifier(X_train_p, alpha=5.0, sigma=0.1, diagonal=True, num_epochs=1000)
-# model.fit(X_train_p, y_train, lr=0.01, M=10)
-# y_const_pred = np.zeros(len(y_test), dtype=int)
+# ---- Final test-set evaluation ----
+# Refit the best model from the grid search
+model = ADVIClassifier(X_train_p, alpha=best_params["alpha"], sigma=best_params["sigma"],
+                       diagonal=True, num_epochs=best_params["Epochs"])
+model.fit(X_train_p, y_train, lr=best_params["lr"], M=best_params["M Samples"])
 
-# y_pred = model.predict_proba(X_test_p, num_samples=500)
+y_pred = model.predict_proba(X_test_p, num_samples=1000)["mean"].numpy()
 
-# our_cm = confusion_matrix(y_test, y_pred)
-# print(our_cm)
-# print(classification_report(y_test, y_pred, zero_division=0))
-
-# print("CONSTANT")
-# constant_cm = confusion_matrix(y_test, y_const_pred)
-# print(constant_cm)
-# print(classification_report(y_test, y_const_pred, zero_division=0))
-
+# Trivial baselines for comparison
 train_mean = y_train.mean()
 p_const = np.full(len(y_test), train_mean)
 p_half = np.full(len(y_test), 0.5)

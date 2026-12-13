@@ -105,7 +105,7 @@ weighted avg       0.83      0.86      0.83     50736
 """
 
 # 2. Predict on test data
-y_pred = grid.best_estimator_.predict(X_test_s)
+y_pred = grid.best_estimator_.predict_proba(X_test_s)
 y_const_pred = np.zeros(len(y_test), dtype=int)
 
 # our_cm = confusion_matrix(y_test, y_pred)
