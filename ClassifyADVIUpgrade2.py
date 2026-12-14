@@ -73,10 +73,10 @@ param_grid = {
     # could add 0.05 back in
     "alpha": [0.5],
     # "sigma": [0.5413, -0.4328, -2.2522], # via math of the cholesky factor, initializes diagonal to [1.0, 0.5, 0.1]
-    "sigma": [0.1,0.5,1], # via math of the cholesky factor, initializes diagonal to [1.0, 0.5, 0.1]
+    "sigma": [0.5], # via math of the cholesky factor, initializes diagonal to [1.0, 0.5, 0.1]
     "lr": [1e-2],
-    "M": [10], 
-    "Epochs": [1000]
+    "M": [50], 
+    "Epochs": [10000]
 }
 
 best_score = float("inf")
@@ -123,24 +123,24 @@ print("best:", best_params, f"val logloss={best_score:.4f}, val auprc={best_aupr
 code for testing
 """
 
-model = ADVIClassifier(X_train_p, alpha=0.5, sigma=1, diagonal=False, num_epochs=1000)
-model.fit(X_train_p, y_train, lr=0.01, M=10)
-y_const_pred = np.zeros(len(y_test), dtype=int)
+# model = ADVIClassifier(X_train_p, alpha=0.5, sigma=1, diagonal=False, num_epochs=1000)
+# model.fit(X_train_p, y_train, lr=0.01, M=10)
+# y_const_pred = np.zeros(len(y_test), dtype=int)
 
-y_pred = model.predict_proba(X_test_p, num_samples=100)["mean"].numpy()
+# y_pred = model.predict_proba(X_test_p, num_samples=100)["mean"].numpy()
 
 
 
-train_mean = y_train.mean()
-p_const = np.full(len(y_test), train_mean)
-p_half = np.full(len(y_test), 0.5)
+# train_mean = y_train.mean()
+# p_const = np.full(len(y_test), train_mean)
+# p_half = np.full(len(y_test), 0.5)
 
-print(f"Always Predicting 0.5:       logloss={log_loss(y_test, p_half):.4f}")
-print(f"Always Predicting Mean Prob:  logloss={log_loss(y_test, p_const):.4f}")
-print(f"Our Best Log Reg Model        logloss={log_loss(y_test, y_pred):.4f}")
+# print(f"Always Predicting 0.5:       logloss={log_loss(y_test, p_half):.4f}")
+# print(f"Always Predicting Mean Prob:  logloss={log_loss(y_test, p_const):.4f}")
+# print(f"Our Best Log Reg Model        logloss={log_loss(y_test, y_pred):.4f}")
 
-auprc = average_precision_score(y_test, y_pred)
-print(f"AUPRC (Average Precision): {auprc:.4f}")
+# auprc = average_precision_score(y_test, y_pred)
+# print(f"AUPRC (Average Precision): {auprc:.4f}")
 
 
 """
