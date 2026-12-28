@@ -3,7 +3,9 @@
 
     Author: Jordan Gasaatura, Kene Olusanya, Andrew Bacigalupi
     Date: 2026-12-09
-    Description:
+    Description: Implements Bayesian logistic regression from scratch using
+    Automatic Differentiation Variational Inference (ADVI), supporting both
+    diagonal and full-covariance Gaussian posterior approximations 
 """
 
 
@@ -16,6 +18,7 @@ from torch.utils.data import TensorDataset, DataLoader
 import math
 
 class ADVIClassifier(nn.Module):
+
     def __init__(self, x_ND, sigma, alpha, num_epochs, diagonal=True):
 
         super().__init__()
@@ -33,8 +36,6 @@ class ADVIClassifier(nn.Module):
         D = self.num_features
        
         if self.diagonal: 
-            # self.log_q_sigma = nn.Parameter(torch.full((D,), torch.log(float(sigma))))
-            # self.log_q_sigma = nn.Parameter(torch.log(torch.rand(D)))
             self.log_q_sigma = nn.Parameter(torch.full((D,), math.log(sigma)))
         else:
             # note: just realized, for full diag matrix, only worry abt L, so don't even need cov?
@@ -53,9 +54,11 @@ class ADVIClassifier(nn.Module):
         """
         This function calculates the cholesky factor of the raw_tril matrix
         math is done such the the cholesky factor returned will be
-        PD (positive definite)
-        in the gradient descent, raw_tril is technically being learned,
-        But cholesky factor is built ontop of it, so it works
+        PD (positive definite).
+
+        In the gradient descent, raw_tril is technically being learned,
+        But cholesky factor is built ontop of it, so it works.
+
         Note, cholesky factor holds the standard deviations.
 
         Output: Cholesky factor
@@ -64,32 +67,18 @@ class ADVIClassifier(nn.Module):
         matrx = torch.tril(self.raw_tril, diagonal=-1)
         diag = F.softplus(torch.diagonal(self.raw_tril)) + self.eps
         return matrx + torch.diag_embed(diag)
-
-    # def new_entropy(self):
         
     
     def calc_entropy(self):
         """
         This functions calculates the entropy of the approxiamate posterior
-        It uses the cholesky factor
+        using the cholesky factor
 
         Output: entropy of approxiamte posterior
         """
-        # log_2pi_term = (1 + np.log(2 * np.pi))
-        # # half_covariance_term = 0.5 * torch.log(self.variances.detach().numpy())
-        # # note: we may not want a detach here as it also requires .clone, and we are also trying
-        # # to learn the cov matrix, so we don't want to detach it, there is no variable named variances
-
-        # if self.diagonal:
-        #     covariance_term = torch.sum(self.log_q_sigma)
-        # else:
-        #     L = self.get_cholesky()
-        #     log_det_for_chol = torch.sum(torch.log(torch.diagonal(L)))
-   
-        # return 0.5 * self.num_features * log_2pi_term + covariance_term
-        # # double check, should we multiple by 0.5?
 
         D = self.num_features
+
         if self.diagonal:
             sum_log_scales = torch.sum(self.log_q_sigma)
         else:
@@ -98,6 +87,7 @@ class ADVIClassifier(nn.Module):
 
         return 0.5 * D * (1 + math.log(2 * math.pi)) + sum_log_scales
 
+
     def draw_sample_from_q(self):
         """
         This function draws a singular sample weight vector from the approxiamate
@@ -105,12 +95,10 @@ class ADVIClassifier(nn.Module):
 
         Output: a sample weight vector w from the approxiamte posterior
         """
-        
-        # Perform the reparameterization trick, placing all stochasticity
-        # in epsilon.
-        # note: check if we need torch.no_grad() here
+
         
         epsilon = torch.randn(self.num_features)
+
         if self.diagonal: 
             sigma = torch.exp(self.log_q_sigma)
             return self.mu + sigma * epsilon
@@ -118,14 +106,16 @@ class ADVIClassifier(nn.Module):
             sigma = self.get_cholesky()
             return self.mu + sigma @ epsilon
 
+
     def calc_nELBO(self, x_ND, y_N):
         """
-        This function calculates the ELBO
+        Given data and the targets, this function calculates the ELBO 
+
+        Output: a single value representing the ELBO 
         """
         w_from_q = self.draw_sample_from_q()
         w_feat = w_from_q[:-1]   # feature weights
         w_bias = w_from_q[-1]    # bias (last column)
-        # log_prior_densities = Normal(0, self.alpha).log_prob(w_from_q).sum() # already logs the densities, don't need to log again
         log_prior_densities = (
             Normal(0.0, math.sqrt(self.alpha)).log_prob(w_feat).sum()
             + Normal(self.bias_mean, self.bias_std).log_prob(w_bias)
@@ -135,12 +125,19 @@ class ADVIClassifier(nn.Module):
         pos_exp_term = torch.nn.functional.softplus(recon_logits_ND)
         neg_exp_term = torch.nn.functional.softplus(-1 * recon_logits_ND)
 
-        log_likely = y_N * neg_exp_term + (1 - y_N) * pos_exp_term
+        neg_log_likely = y_N * neg_exp_term + (1 - y_N) * pos_exp_term
 
-        return log_likely.sum() - log_prior_densities - self.calc_entropy()
-    
+        return neg_log_likely.sum() - log_prior_densities - self.calc_entropy()
+
+
     def fit(self, x_ND, y_N, lr, M):
-        # self.to(device)
+        """
+        Given data and the targets, this function fits the model 
+        to the data using ADVI.
+
+        Output: history; a list of the negative ELBO values for each epoch
+        """
+
         optimizer = torch.optim.Adam(self.parameters(), lr=lr)
 
         history = []
@@ -157,25 +154,36 @@ class ADVIClassifier(nn.Module):
             optimizer.step()
 
             history.append(nelbo.item())
-            # print(f"step {epoch:4d}  nELBO {nelbo.item():.3f}")
-            # print()
+
 
         if not self.diagonal: 
             with torch.no_grad():
                 L = self.get_cholesky()
                 self.cov_matrix = L @ L.T
 
-        print("bias mu:", 1 / (1 + math.exp(-1 * self.bias_mean)), "target:", 0.12)
+        # print("bias mu:", 1 / (1 + math.exp(-1 * self.bias_mean)), "target:", 0.12)
         return history
 
+
     def predict_proba(self, x_ND, num_samples=200):
+        """
+        Given data, this function predicts the probability of each sample being in the positive class. 
+
+        Output: a dictionary containing the mean, std, lower and upper quantiles of the predicted probabilities
+        """
+
+
         X = torch.as_tensor(x_ND, dtype=torch.float32)
+        
+        # torch.no_grad() because this is nont a training step
         with torch.no_grad():
             probs = torch.stack([
                 torch.sigmoid(X @ self.draw_sample_from_q())
                 for _ in range(num_samples)
             ])
+        
         # return probs.mean(dim=0)
+
         return {
             "mean": probs.mean(dim=0),
             "std": probs.std(dim=0),
