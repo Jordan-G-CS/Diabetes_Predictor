@@ -83,7 +83,7 @@ $$
 \hat{w}_{MAP} =
 \arg\min_w
 \left[
-- \log p(w)
+-\log p(w)
 -\sum_{n=1}^{N}\log p(t_n \mid x_n,w)
 \right]
 $$
@@ -120,11 +120,7 @@ $$
 We optimize its parameters by maximizing the Evidence Lower Bound (ELBO):
 
 $$
-\mathcal{L}(\mu,\Sigma)
-=
-\mathbb{E}_{q(w)}[\log p(t \mid X,w)]
--
-D_{KL}(q(w)\Vert p(w))
+\mathcal{L}(\mu,\Sigma)=\mathbb{E}_{q(w)}[\log p(t \mid X,w)]-D_{KL}(q(w)\Vert p(w))
 $$
 
 Maximizing the ELBO is equivalent to minimizing the KL divergence
