@@ -174,7 +174,7 @@ class ADVIClassifier(nn.Module):
 
 
         X = torch.as_tensor(x_ND, dtype=torch.float32)
-        
+
         # torch.no_grad() because this is nont a training step
         with torch.no_grad():
             probs = torch.stack([
