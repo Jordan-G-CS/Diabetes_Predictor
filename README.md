@@ -1,12 +1,26 @@
 # Diabetes_Predictor
 
-This project uses Logistic Regression to [continue, and then also explain a bit about upgrades and using mathematical reasoning, not just random]
+This project uses Bayesian Logistic Regression to predict whether or not a person has 
+diabetes based on health and lifestyle indicators.
+
+In this project we wanted a level of uncertainty in the prediction, not just
+a point estimate. So, we used Automatic Differentiation Variational Inference (ADVI) to 
+find a posterior distribution for the model's weight and have a level of uncertainty in
+the predictions.
+
+We establish Bayesian Maximum A Posteriori (MAP) estimation as our baseline
+and implement two ADVI models to find out whether incorporating parameter
+uncertainty and posterior correlations improves predictive performance.
+
+Predictions performance will be based off of AUPRC.
+
 
 ## Table of Contents
 
 - Project Features
 - How It Works
 - Upgrades
+- Results
 - Why It Matters
 - Tech Stack
 - Dataset
@@ -15,30 +29,165 @@ This project uses Logistic Regression to [continue, and then also explain a bit 
 
 ## Project Features
 
-- Patient information such as BMI
-- Binary indicators for information such as weather or not a patient has high cholesterol 
+- Binary classification using 21 health and lifestyle indicators.
+- Bayesian MAP estimation using L2-regularized logistic regression.
+- Custom PyTorch implementation of ADVI.
+- Diagonal and full covariance Gaussian posterior approximations.
+- Monte Carlo sampling to quantify predictive probability uncertainty.
+- Hyperparameter optimization and evaluation on held-out test data.
 
 ## How It Works
 
 ### Input
 
-[explain]
+The model uses an person's health and lifestyle indicators, including:
+
+- Body Mass Index (BMI)
+- Age
+- High blood pressure
+- High cholesterol
+- Physical activity
+- Smoking status
+- General health
 
 ### Data Processing
 
-[explain]
+- The dataset is divided into training, validation, and test sets using
+  a 60/20/20 stratified split.
+- Stratified splitting preserves the proportion of diabetic and
+  non-diabetic people across the datasets.
+- Features are standardized using scikit-learn's StandardScaler,
+  fitted on the training data.
 
-### Logistic Regression Model
+### Baseline: Bayesian MAP Estimation
 
-[explain]
+We place a zero-mean Gaussian prior over the logistic regression weights:
+
+$$
+p(w) = \mathcal{N}(w \mid 0, \alpha^{-1}I)
+$$
+
+The likelihood for each observation follows a Bernoulli distribution:
+
+$$
+p(t_n \mid x_n,w) =
+\operatorname{Bernoulli}(t_n \mid \sigma(w^Tx_n))
+$$
+
+Because the Gaussian prior and Bernoulli likelihood are not conjugate,
+the posterior does not have a closed-form solution.
+
+However, we can still find the mode of the posterior through Maximum
+A Posteriori (MAP) estimation (gradient descent):
+
+$$
+\hat{w}_{MAP} =
+\arg\min_w
+\left[
+-\sum_{n=1}^{N}\log p(t_n \mid x_n,w)
++
+\frac{\alpha}{2}\lVert w\rVert_2^2
+\right]
+$$
+
+This objective is equivalent to L2-regularized logistic regression
+from scikit learn. This establishes a mathematical connection 
+between Bayesian MAP estimation and scikit-learn's LogisticRegression 
+implementation.
+
+Although MAP provides a point estimate of the model's weights,
+it does not capture uncertainty in those weights.
+
 
 ### Output
 
-The model produces a probability along with uncertainty
+- **MAP:** A single predicted probability based on weights found using
+  gradient descent
+- **ADVI:** A predicted probability obtained by averaging predictions across
+  posterior weight samples, alongside the standard deviation of those
+  predictions as a measure of uncertainty.
 
 ## Upgrades
 
-[explain both upgrades and math reasoning behind them]
+
+Both upgrades use Automatic Differentiation Variational Inference (ADVI)
+to approximate the intractable posterior distribution over the model's weights.
+
+We define a variational factor:
+
+$$
+q(w) = \mathcal{N}(w \mid \mu, \Sigma)
+$$
+
+We optimize its parameters by maximizing the Evidence Lower Bound (ELBO):
+
+$$
+\mathcal{L}(\mu,\Sigma)
+=
+\mathbb{E}_{q(w)}[\log p(t \mid X,w)]
+-
+D_{KL}(q(w)\Vert p(w))
+$$
+
+Maximizing the ELBO is equivalent to minimizing the KL divergence
+between our approximate posterior and the true posterior.
+
+The objective balances fitting the observed data with regularization
+from the prior while accounting for uncertainty in the approximate posterior.
+
+We estimate the expectations using Monte Carlo sampling.
+
+### Upgrade 1: Diagonal Covariance ADVI
+
+Our first upgrade uses a mean-field Gaussian approximation:
+
+$$
+\Sigma =
+\operatorname{diag}(\sigma_1^2,\ldots,\sigma_D^2)
+$$
+
+This assumes that the model's weights are independent under the
+approximate posterior.
+
+Instead of learning a single value for each weight, the model learns
+both a mean and a variance, allowing us to quantify parameter uncertainty.
+
+This upgrade is computationally efficient, however it cannot capture 
+posterior correlations between weights.
+
+### Upgrade 2: Full Covariance ADVI
+
+Our second upgrade removes the independence assumption by learning
+a full covariance matrix.
+
+To ensure that the covariance matrix remains positive definite
+throughout optimization, we parameterize it using its Cholesky factor:
+
+$$
+\Sigma = LL^T
+$$
+
+where $L$ is a lower triangular matrix with strictly positive
+diagonal entries, enforced using the softplus transformation.
+
+Posterior weight samples are generated using the reparameterization trick:
+
+$$
+w = \mu + L\epsilon,
+\qquad
+\epsilon \sim \mathcal{N}(0,I)
+$$
+
+This allows gradients to propagate through the sampling process
+during optimization.
+
+We hypothesized that modeling posterior dependencies between weights
+associated with related health indicators, such as BMI, cholesterol,
+and blood pressure, could improve predictive performance.
+
+Both ADVI approaches are implemented within a single PyTorch
+ADVIClassifier class.
+
 
 ## Why It Matters
 
