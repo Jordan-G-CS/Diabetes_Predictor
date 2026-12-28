@@ -70,8 +70,7 @@ $$
 The likelihood for each observation follows a Bernoulli distribution:
 
 $$
-p(t_n \mid x_n,w) =
-\operatorname{Bernoulli}(t_n \mid \sigma(w^Tx_n))
+p(t_n \mid x_n,w) = \text{Bernoulli}(t_n \mid \sigma(w^Tx_n))
 $$
 
 Because the Gaussian prior and Bernoulli likelihood are not conjugate,
@@ -84,9 +83,8 @@ $$
 \hat{w}_{MAP} =
 \arg\min_w
 \left[
+- \log p(w)
 -\sum_{n=1}^{N}\log p(t_n \mid x_n,w)
-+
-\frac{\alpha}{2}\lVert w\rVert_2^2
 \right]
 $$
 
@@ -143,7 +141,7 @@ Our first upgrade uses a mean-field Gaussian approximation:
 
 $$
 \Sigma =
-\operatorname{diag}(\sigma_1^2,\ldots,\sigma_D^2)
+\text{diag}(\sigma_1^2,\ldots,\sigma_D^2)
 $$
 
 This assumes that the model's weights are independent under the
@@ -191,14 +189,27 @@ ADVIClassifier class.
 
 ## Why It Matters
 
-[add stuff]
+In healthcare, understanding the uncertainty behind
+a prediction can be just as important as the prediction itself.
+
+A false negative may delay further screening, while a false positive
+may lead to unnecessary testing. Quantifying uncertainty can provide
+additional information when interpreting predictions, especially
+in ambiguous cases.
+
+This project explores how Bayesian machine learning can improve
+model interpretability without losing predictive performance.
+
+
 
 ## Tech Stack
 
 ### Machine Learning
 
-- Numpy
-- Pytorch
+- PyTorch
+- scikit-learn
+- NumPy
+
 
 ### Data Processing
 
@@ -213,6 +224,8 @@ ADVIClassifier class.
 ### Development
 
 - Python
+- Jupyter Notebook
+
 
 ## Dataset
 
@@ -221,6 +234,11 @@ We will be using this data set from here: https://archive.ics.uci.edu/dataset/89
 actual data is on kaggle: https://www.kaggle.com/datasets/alexteboul/diabetes-health-indicators-dataset 
 
 The dataset contains labeled rows of diabetic and non-diabetic patients from 2015, which will be used for training and evaluation.
+
+- **Observations:** 253,680
+- **Input features:** 21
+- **Target:** Binary diabetes status
+- **Positive samples:** Approximately 13.9%
 
 ## Installation
 
@@ -231,6 +249,15 @@ git clone https://github.com/Jordan-G-CS/Diabetes_Predictor.git
 cd Diabetes_Predictor
 ```
 
+
+## Future Improvements
+
+- Investigate posterior concentration and its relationship to the
+  Bernstein–von Mises theorem.
+- Experiment with smaller training datasets to evaluate how posterior
+  uncertainty changes with sample size.
+- Investigate the effect of different prior distributions.
+- Explore different feature selection methods.
 
 ## Contributors
 
