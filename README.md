@@ -183,6 +183,54 @@ Both ADVI approaches are implemented within a single PyTorch
 ADVIClassifier class.
 
 
+## Results
+
+### Predictive Performance
+
+Models were evaluated on held-out test data using log loss and Area
+Under the Precision-Recall Curve (AUPRC).
+
+| Model | Log Loss (↓) | AUPRC (↑) |
+|---|---:|---:|
+| Training-Mean Baseline | 0.4037 | 0.1393 |
+| MAP (L2 Logistic Regression) | 0.3222 | 0.3942 |
+| Diagonal Covariance ADVI | **0.3218** | 0.3936 |
+| Full Covariance ADVI | **0.3218** | **0.3942** |
+
+AUPRC was selected because of the significant class imbalance in
+the dataset, with approximately 13.9% of the dataset with diabetes.
+
+### Predictive Probability Uncertainty
+
+The following table reports the standard deviations of predicted
+probabilities across posterior weight samples, aggregated over
+the test set.
+
+| Model | Mean Std. Dev. | Min Std. Dev. | Max Std. Dev. |
+|---|---:|---:|---:|
+| MAP | 0 | 0 | 0 |
+| Diagonal ADVI | 0.0477 | 0.0008 | 0.2554 |
+| Full ADVI | 0.0471 | 0.0012 | 0.2525 |
+
+### Analysis
+
+Both ADVI models achieved predictive performance comparable to
+scikit-learn's optimized logistic regression implementation while
+providing some information about uncertainty.
+
+Our initial hypothesis was proven wrong, the full covariance model did
+not meaningfully outperform the diagonal covariance model.
+
+One possible explanation is posterior concentration: given the large
+number of observations, the posterior may concentrate around the MAP
+estimate, potentially related to the Bernstein–von Mises theorem.
+
+Further investigation is required to determine whether posterior
+concentration, optimization limitations, or other factors explain
+these results.
+
+
+
 ## Why It Matters
 
 In healthcare, understanding the uncertainty behind
@@ -234,7 +282,7 @@ The dataset contains labeled rows of diabetic and non-diabetic patients from 201
 - **Observations:** 253,680
 - **Input features:** 21
 - **Target:** Binary diabetes status
-- **Positive samples:** Approximately 13.9%
+- **People with Diabetes:** Approximately 13.9%
 
 ## Installation
 
@@ -243,6 +291,12 @@ Clone the repository:
 ```bash
 git clone https://github.com/Jordan-G-CS/Diabetes_Predictor.git
 cd Diabetes_Predictor
+```
+
+Install the required Python libraries:
+
+```bash
+pip install torch scikit-learn numpy pandas matplotlib seaborn
 ```
 
 
