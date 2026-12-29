@@ -27,13 +27,9 @@ import itertools
 
 df = pd.read_csv('data/CDCDiabetesFullBinary.csv')
 
-y_N = np.array(df['Diabetes_binary'])
 x_ND = df.drop(columns="Diabetes_binary").to_numpy()
-cols = ["GenHlth", "HighBP", "DiffWalk", "BMI", "HighChol", "Age", "HeartDiseaseorAttack", "PhysHlth"]
-subset = df[cols]
+y_N = np.array(df['Diabetes_binary'])
 
-print(y_N.shape)
-print(x_ND.shape)
 
 # 1. Hold out the test set (20%)
 X_trainval, X_test, y_trainval, y_test = train_test_split(
@@ -42,6 +38,7 @@ X_trainval, X_test, y_trainval, y_test = train_test_split(
     test_size=0.2,
     random_state=42
 )
+
 
 # 2. Split the remainder into train and validation.
 #    0.25 of 80% = 20% of the total, giving 60/20/20 overall.
@@ -52,10 +49,7 @@ X_train, X_val, y_train, y_val = train_test_split(
     random_state=42
 )
 
-# scaler = StandardScaler()
-# X_train = scaler.fit_transform(X_train)
-# X_val = scaler.transform(X_val)
-# X_test = scaler.transform(X_test)
+
 
 # 3. Fit the scaler on training rows only, then transform every split
 scaler = StandardScaler().fit(X_train)
@@ -69,6 +63,8 @@ X_val_p = prep(X_val)
 X_test_p = prep(X_test)
 
 
+
+# 4. Perform grid search over hyperparameters
 param_grid = {
     # could add 0.05 back in
     "alpha": [0.5],
@@ -91,10 +87,10 @@ for alpha, sigma, lr, M, E in itertools.product(
                            diagonal=False, num_epochs=E)
     model.fit(X_train_p, y_train, lr=lr, M=M)
 
-    # p_val = model.predict_proba(X_val_p, num_samples=100).numpy()
+    # p_val = model.predict_proba(X_val_p, num_samples=1000).numpy()
     p_val = model.predict_proba(
     X_val_p, num_samples=500
-)["mean"].numpy()
+    )["mean"].numpy()
     score = log_loss(y_val, p_val)  # lower is better
     auprc = average_precision_score(y_val, p_val)
 
@@ -119,29 +115,31 @@ print("best:", best_params, f"val logloss={best_score:.4f}, val auprc={best_aupr
 
 
 
-"""
-code for testing
-"""
+# 5. train the best model on the combined training and validation set, then evaluate on the test set
 
-# model = ADVIClassifier(X_train_p, alpha=0.5, sigma=1, diagonal=False, num_epochs=1000)
-# model.fit(X_train_p, y_train, lr=0.01, M=10)
-# y_const_pred = np.zeros(len(y_test), dtype=int)
+model = ADVIClassifier(X_train_p, alpha=0.5, sigma=1, diagonal=False, num_epochs=1000)
+model.fit(X_train_p, y_train, lr=0.01, M=10)
+y_const_pred = np.zeros(len(y_test), dtype=int)
 
-# y_pred = model.predict_proba(X_test_p, num_samples=100)["mean"].numpy()
+y_pred = model.predict_proba(X_test_p, num_samples=100)["mean"].numpy()
 
 
 
-# train_mean = y_train.mean()
-# p_const = np.full(len(y_test), train_mean)
-# p_half = np.full(len(y_test), 0.5)
+# 6. Evaluate the model using log loss and AUPRC
+train_mean = y_train.mean()
+p_const = np.full(len(y_test), train_mean)
+p_half = np.full(len(y_test), 0.5)
 
-# print(f"Always Predicting 0.5:       logloss={log_loss(y_test, p_half):.4f}")
-# print(f"Always Predicting Mean Prob:  logloss={log_loss(y_test, p_const):.4f}")
-# print(f"Our Best Log Reg Model        logloss={log_loss(y_test, y_pred):.4f}")
+print(f"Always Predicting 0.5:       logloss={log_loss(y_test, p_half):.4f}")
+print(f"Always Predicting Mean Prob:  logloss={log_loss(y_test, p_const):.4f}")
+print(f"Our Best Log Reg Model        logloss={log_loss(y_test, y_pred):.4f}")
 
-# auprc = average_precision_score(y_test, y_pred)
-# print(f"AUPRC (Average Precision): {auprc:.4f}")
+auprc = average_precision_score(y_test, y_pred)
+print(f"AUPRC (Average Precision): {auprc:.4f}")
 
+
+
+# Below are results from previous experiments
 
 """
 Always Predicting 0.5:       logloss=0.6931

@@ -34,8 +34,8 @@ df = pd.read_csv('data/CDCDiabetesFullBinary.csv')
 
 # x_ND = features, y_N = target labels
 
-y_N = np.array(df['Diabetes_binary'])
 x_ND = df.drop(columns="Diabetes_binary").to_numpy()
+y_N = np.array(df['Diabetes_binary'])
 
 # Train-Test split of data
 X_train, X_test, y_train, y_test = train_test_split(
@@ -45,10 +45,13 @@ X_train, X_test, y_train, y_test = train_test_split(
     random_state=42   # Ensures reproducible results
 )
 
+# Standardize all features based on training data
 scaler = StandardScaler().fit(X_train)
 X_train_s, X_test_s = scaler.transform(X_train), scaler.transform(X_test)
 
 
+
+# 1. Train a Logistic Regression model using GridSearchCV to find the best hyperparameters
 pipeline = sklearn.pipeline.Pipeline(
            steps = [
             ('logreg', sklearn.linear_model.LogisticRegression(max_iter=1000))
@@ -83,6 +86,8 @@ print("Best estimator:", grid.best_estimator_)
 end_time = time.perf_counter()
 print(f"Completed Grid Search in : {end_time - start_time:.4f} seconds")
 
+
+# Results from Grid Search
 """
 Best params: {'logreg__C': 100, 'logreg__class_weight': None, 'logreg__solver': 'lbfgs'}
 Best CV score: 0.4074420601679112
@@ -104,24 +109,32 @@ so it is 3x that.
 weighted avg       0.83      0.86      0.83     50736
 """
 
+
+
 # 2. Predict on test data
 y_pred = grid.best_estimator_.predict(X_test_s)
 y_const_pred = np.zeros(len(y_test), dtype=int)
 
-# our_cm = confusion_matrix(y_test, y_pred)
-# print(our_cm)
-# print(classification_report(y_test, y_pred, zero_division=0))
+our_cm = confusion_matrix(y_test, y_pred)
+print(our_cm)
+print(classification_report(y_test, y_pred, zero_division=0))
 
-# # print("CONSTANT")
-# constant_cm = confusion_matrix(y_test, y_const_pred)
-# print(constant_cm)
-# print(classification_report(y_test, y_const_pred, zero_division=0))
+print("CONSTANT")
+constant_cm = confusion_matrix(y_test, y_const_pred)
+print(constant_cm)
+print(classification_report(y_test, y_const_pred, zero_division=0))
 
+
+
+# 3. Evaluate the model using log loss and AUPRC
 train_mean = y_train.mean()
 p_const = np.full(len(y_test), train_mean)
 p_half = np.full(len(y_test), 0.5)
 p_model = grid.best_estimator_.predict_proba(X_test_s)[:, 1]
 
+
+
+# 4. Print log loss and AUPRC for the constant, mean, and our model
 print(f"Always Predicting 0.5:           logloss={log_loss(y_test, p_half):.4f}")
 print(f"Always Predicting Mean Prob:     logloss={log_loss(y_test, p_const):.4f}")
 print(f"Our Baseline Log Reg Model       logloss={log_loss(y_test, p_model):.4f}")
@@ -134,7 +147,7 @@ baseline_true, baseline_pred = calibration_curve(
 )
 
 
-## SEARCHING WITH 
+## SEARCHING WITH DIFFERENT PARAMS RESULTS
 """
 Best params: {'logreg__C': 1, 'logreg__class_weight': 'balanced', 'logreg__solver': 'lbfgs'}
 Best CV score: 0.76588780628726

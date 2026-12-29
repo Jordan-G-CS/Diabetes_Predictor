@@ -30,10 +30,9 @@ from sklearn.calibration import calibration_curve
 
 df = pd.read_csv('data/CDCDiabetesFullBinary.csv')
 
-y_N = np.array(df['Diabetes_binary'])
 x_ND = df.drop(columns="Diabetes_binary").to_numpy()
-cols = ["GenHlth", "HighBP", "DiffWalk", "BMI", "HighChol", "Age", "HeartDiseaseorAttack", "PhysHlth"]
-subset = df[cols].to_numpy()
+y_N = np.array(df['Diabetes_binary'])
+
 
 # 1. Split off the test set (20%) first
 X_trainval, X_test, y_trainval, y_test = train_test_split(
@@ -62,9 +61,7 @@ X_train_p = prep(X_train)
 X_val_p = prep(X_val)
 X_test_p = prep(X_test)
 
-# X_train = X_train.to_numpy()
-# X_test = X_test.to_numpy()
-
+# 4. Perform grid search over hyperparameters
 param_grid = {
     "alpha": [0.1, 0.5, 1.0],
     "sigma": [0.5],
@@ -79,16 +76,21 @@ results = []
 best_auprc = 0
 
 for alpha, sigma, lr, M, E in itertools.product(
-    param_grid["alpha"], param_grid["sigma"], param_grid["lr"], param_grid["M"], param_grid["Epochs"]
-):
+    param_grid["alpha"], param_grid["sigma"], param_grid["lr"], param_grid["M"], param_grid["Epochs"]):
+
     model = ADVIClassifier(X_train_p, alpha=alpha, sigma=sigma,
                            diagonal=True, num_epochs=E)
     model.fit(X_train_p, y_train, lr=lr, M=M)
 
-    p_val = model.predict_proba(X_val_p, num_samples=1000).numpy()
+    # p_val = model.predict_proba(X_val_p, num_samples=1000).numpy()
+    p_val = model.predict_proba(
+    X_val_p, num_samples=500
+    )["mean"].numpy()
+
     score = log_loss(y_val, p_val)  # lower is better
     auprc = average_precision_score(y_val, p_val)
     results.append({"alpha": alpha, "sigma": sigma, "lr": lr, "val_logloss": score, "val_auprc": auprc})
+
     with torch.no_grad():
         bias_mean =  1 / (1 + math.exp(-1 * model.mu[-1].item()))
         print("LEARNED BIAS: ", bias_mean)
@@ -103,28 +105,35 @@ print("best:", best_params, f"val logloss={best_score:.4f}, val auprc={best_aupr
 
 
 
-# model = ADVIClassifier(X_train_p, alpha=5.0, sigma=0.1, diagonal=True, num_epochs=1000)
-# model.fit(X_train_p, y_train, lr=0.01, M=10)
-# y_const_pred = np.zeros(len(y_test), dtype=int)
+# 5. train the best model on the combined training and validation set, then evaluate on the test set
+model = ADVIClassifier(X_train_p, alpha=5.0, sigma=0.1, diagonal=True, num_epochs=1000)
+model.fit(X_train_p, y_train, lr=0.01, M=10)
+y_const_pred = np.zeros(len(y_test), dtype=int)
 
-# y_pred = model.predict_proba(X_test_p, num_samples=500)
+y_pred = model.predict_proba(X_test_p, num_samples=500)["mean"].numpy()
 
-# our_cm = confusion_matrix(y_test, y_pred)
-# print(our_cm)
-# print(classification_report(y_test, y_pred, zero_division=0))
+our_cm = confusion_matrix(y_test, y_pred)
+print(our_cm)
+print(classification_report(y_test, y_pred, zero_division=0))
 
-# print("CONSTANT")
-# constant_cm = confusion_matrix(y_test, y_const_pred)
-# print(constant_cm)
-# print(classification_report(y_test, y_const_pred, zero_division=0))
+print("CONSTANT")
+constant_cm = confusion_matrix(y_test, y_const_pred)
+print(constant_cm)
+print(classification_report(y_test, y_const_pred, zero_division=0))
 
+
+
+# 6. Evaluate the model using log loss and AUPRC
 train_mean = y_train.mean()
 p_const = np.full(len(y_test), train_mean)
 p_half = np.full(len(y_test), 0.5)
 
+
+
+# 7. Print log loss and AUPRC for the constant, mean, and our model
 print(f"Always Predicting 0.5:        logloss={log_loss(y_test, p_half):.4f}")
 print(f"Always Predicting Mean Prob:  logloss={log_loss(y_test, p_const):.4f}")
-print(f"Our Best Log Reg Model        logloss={log_loss(y_test, y_pred):.4f}")
+print(f"Our Best ADVI Logistic Regression Model        logloss={log_loss(y_test, y_pred):.4f}")
 
 auprc = average_precision_score(y_test, y_pred)
 print(f"AUPRC (Average Precision): {auprc:.4f}")
@@ -132,9 +141,12 @@ print(f"AUPRC (Average Precision): {auprc:.4f}")
 """ M = 100, E = 1000
 Always Predicting 0.5:       logloss=0.6931
 Always Predicting Mean Prob:  logloss=0.4037
-Our Best Log Reg Model        logloss=0.3821
+Our Best ADVI Logistic Regression Model        logloss=0.3821
 AUPRC (Average Precision): 0.2468
 """
+
+
+# Below are results from previous experiments
 
 # alpha:    0.005 sigma:      0.1 lr:    0.001 Score:       0.3944
 # alpha:    0.005 sigma:      0.1 lr:     0.01 Score:       0.3673
